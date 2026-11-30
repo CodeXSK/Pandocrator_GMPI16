@@ -1,0 +1,81 @@
+name: Build Universal GMPI SE16
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    outputs:
+      gmpi: ${{ steps.refs.outputs.gmpi }}
+      ui: ${{ steps.refs.outputs.ui }}
+    steps:
+      - id: refs
+        run: |
+          echo "gmpi=$(git ls-remote https://github.com/JeffMcClintock/GMPI.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+          echo "ui=$(git ls-remote https://github.com/JeffMcClintock/gmpi_ui.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: refs
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and compile
+        shell: bash
+        env:
+          GMPI: ${{ needs.refs.outputs.gmpi }}
+          UI: ${{ needs.refs.outputs.ui }}
+        run: |
+          set -euo pipefail
+          test -n "$GMPI" && test -n "$UI"
+          args=()
+          if [[ "$RUNNER_OS" == Windows ]]; then args+=(-A x64); else args+=('-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64'); fi
+          cmake -S . -B build-dsp -DBUILD_NATIVE_DSP=ON -DBUILD_LEGACY_GUI=OFF -DGMPI_SDK_REF="$GMPI" -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+          cmake --build build-dsp --config Release --parallel 2
+          cmake -S NativeGui16 -B build-gui -DGMPI_REF="$GMPI" -DGMPI_UI_REF="$UI" -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+          cmake --build build-gui --config Release --parallel 2
+      - name: Collect native modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for build in build-dsp build-gui; do
+            while IFS= read -r -d '' module; do
+              test ! -e "dist/$(basename "$module")"
+              cp -R "$module" dist/
+            done < <(find "$build" -path "$build/_deps" -prune -o -name '*.gmpi' -print0 -prune)
+          done
+          test "$(find dist -maxdepth 1 -name '*.gmpi' | wc -l)" -eq 9
+          tar -czf modules.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-input-${{ runner.os }}
+          path: modules.tar.gz
+          if-no-files-found: error
+  merge:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: universal-input-Windows
+          path: input-win
+      - uses: actions/download-artifact@v4
+        with:
+          name: universal-input-macOS
+          path: input-mac
+      - name: Merge and verify architectures
+        run: |
+          mkdir win mac
+          tar -xzf input-win/modules.tar.gz -C win
+          tar -xzf input-mac/modules.tar.gz -C mac
+          python3 merge_gmpi.py win mac UniversalGMPI
+          tar -czf UniversalGMPI.tar.gz UniversalGMPI
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Universal-GMPI-Win-Mac
+          path: UniversalGMPI.tar.gz
+          if-no-files-found: error
