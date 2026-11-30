@@ -1,1 +1,42 @@
 
+name: Build all SE16 modules
+on: [workflow_dispatch, push]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        sdk: [native-dsp, legacy-gui]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: bash
+        run: |
+          args=()
+          if [[ "${{ runner.os }}" == "Windows" ]]; then args+=(-A x64); fi
+          if [[ "${{ matrix.sdk }}" == "native-dsp" ]]; then
+            args+=(-DBUILD_NATIVE_DSP=ON -DBUILD_LEGACY_GUI=OFF)
+          else
+            args+=(-DBUILD_NATIVE_DSP=OFF -DBUILD_LEGACY_GUI=ON)
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+      - name: Compile
+        run: cmake --build build --config Release --parallel 2
+      - name: Package modules
+        shell: bash
+        run: |
+          mkdir -p dist
+          while IFS= read -r -d '' module; do
+            cp -R "$module" dist/
+          done < <(find build -path 'build/_deps' -prune -o \( -name '*.gmpi' -o -name '*.sem' \) -print0 -prune)
+          test -n "$(ls -A dist)"
+          tar -czf modules.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SE16-${{ matrix.os }}-${{ matrix.sdk }}
+          path: modules.tar.gz
+          if-no-files-found: error
