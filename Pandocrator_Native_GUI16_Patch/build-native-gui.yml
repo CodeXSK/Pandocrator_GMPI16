@@ -1,0 +1,35 @@
+name: Build Native GUI SE16
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: bash
+        run: |
+          args=()
+          if [[ "${{ runner.os }}" == "Windows" ]]; then args+=(-A x64); fi
+          cmake -S NativeGui16 -B build-native-gui -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+      - name: Compile
+        run: cmake --build build-native-gui --config Release --parallel 2
+      - name: Package modules
+        shell: bash
+        run: |
+          mkdir -p dist-gui
+          while IFS= read -r -d '' module; do
+            cp -R "$module" dist-gui/
+          done < <(find build-native-gui -path 'build-native-gui/_deps' -prune -o -name '*.gmpi' -print0 -prune)
+          test -n "$(ls -A dist-gui)"
+          tar -czf modules.tar.gz -C dist-gui .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SE16-${{ matrix.os }}-native-gui
+          path: modules.tar.gz
+          if-no-files-found: error

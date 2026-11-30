@@ -1,0 +1,20 @@
+Local Linux C++ model tests only, not native GUI compilation or runtime.
+PASS
+AdvancedPresetBrowser16/test_drawers.cpp
+AdvancedPresetBrowser16/test_categories.cpp
+AdvancedPresetBrowser16/test_tabs.cpp
+AdvancedPresetBrowser16/test_direction.cpp
+AdvancedPresetBrowser16/test_view_state.cpp
+AdvancedPresetBrowser16/test_category_boundaries.cpp
+AdvancedPresetBrowser16/test_layout.cpp
+AdvancedPresetBrowser16/test_session_init.cpp
+AdvancedPresetBrowser16/test_sidebar_style.cpp
+AdvancedPresetBrowser16/test_reveal.cpp
+AdvancedPresetBrowser16/test_sidebar.cpp
+AdvancedPresetBrowser16/test_root_click_zones.cpp
+AdvancedPresetBrowser16/test_host.cpp
+AdvancedPresetBrowser16/test_folder_icon.cpp
+AdvancedPresetBrowser16/test_rows.cpp
+ModernDropdown16/test_model.cpp
+
+PASS additional hardening test against actual uploaded SDK3 enum parser (temporary test include overlay); not a native GUI test.
